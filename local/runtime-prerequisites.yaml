@@ -1,8 +1,16 @@
-# A throwaway database for local use: a fixed password, and data that does not survive the pod.
+# The module's namespace, which Agent Substrate lets reach its API, and a throwaway database for local use.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openriti-substrate-runtime
+  labels:
+    ate.dev/api-access: "true"
+---
 apiVersion: v1
 kind: Secret
 metadata:
   name: runtime-postgres
+  namespace: openriti-substrate-runtime
 stringData:
   password: runtime
   connection-string: postgres://runtime:runtime@runtime-postgres.openriti-substrate-runtime.svc:5432/runtime?sslmode=disable
@@ -11,6 +19,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: runtime-postgres
+  namespace: openriti-substrate-runtime
 spec:
   replicas: 1
   strategy:
@@ -61,6 +70,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: runtime-postgres
+  namespace: openriti-substrate-runtime
 spec:
   selector:
     app: runtime-postgres

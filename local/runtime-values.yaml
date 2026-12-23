@@ -1,7 +1,6 @@
 # Values for the openriti-substrate-runtime chart on the local k3d cluster.
 image:
-  repository: ghcr.io/rashadism/agent-substrate-runtime
-  tag: 0.1.0-dev
+  repository: ghcr.io/rashadism/substrate-openriti-samples/agent-substrate-runtime
 postgres:
   connectionStringSecretRef:
     name: runtime-postgres

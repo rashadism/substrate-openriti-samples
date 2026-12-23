@@ -26,4 +26,4 @@ spec:
   environment: development
   environmentConfigs:
     workerPoolSize: 1
-    workerImage: ghcr.io/rashadism/substrate/ateworker-gvisor:main-f05ebe6b8
+    workerImage: ghcr.io/rashadism/substrate-openriti-samples/ateworker-gvisor:main-f05ebe6b8

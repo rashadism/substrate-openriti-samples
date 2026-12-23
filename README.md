@@ -4,12 +4,11 @@ A local k3d cluster with OpenRiti, [Agent Substrate](https://ate.dev) and the Ag
 
 ## Prerequisites
 
-- Docker with 6 CPUs and 12 GB of memory, k3d 5.8+, kubectl 1.37+, Helm 3.14+
-- git and curl
+Docker with 6 CPUs and 12 GB of memory, k3d 5.8+, kubectl 1.37+, Helm 3 (3.14 or later) and curl.
+
+Setup takes about 20 minutes, most of it image downloads.
 
 ## Set up
-
-Run the commands from the root of this repository.
 
 ### 1. Create the cluster
 
@@ -25,46 +24,30 @@ docker exec k3d-openriti-server-0 sysctl -q -w net.ipv4.conf.all.proxy_arp=1
 
 ### 2. Install OpenRiti
 
-The installer finds the cluster and installs into it. If it stops on a failed download, run it again.
+The installer finds the cluster and installs into it.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/openriti-platform/openriti/v1.4.0-m.4/install/k3d/k3d-install.sh | bash -s -- --version 1.4.0-m.4 --with-observability
 ```
 
+A first run often stops at the tracing setup job, which can outlast Helm's wait while images download. Run the installer again and it carries on.
+
 ### 3. Install Agent Substrate
 
-Agent Substrate's chart is on its `main` branch and not yet in a release, so this installs it from a checkout, with images built from the same commit. `examples/substrate-dev` is the chart with a PostgreSQL and an object store for local use.
+Agent Substrate has not released its chart yet. This repository's [publish workflow](.github/workflows/publish.yaml) builds the chart and its images from commit `f05ebe6b8` of `main`, with a PostgreSQL and an object store for local use.
 
 ```bash
-git clone https://github.com/agent-substrate/substrate && git -C substrate checkout f05ebe6b8
-```
-
-```bash
-helm dependency build substrate/examples/substrate-dev
-```
-
-```bash
-helm upgrade --install substrate substrate/examples/substrate-dev --kube-context k3d-openriti --namespace ate-system --create-namespace --wait --wait-for-jobs --timeout 15m -f local/substrate-values.yaml
+helm upgrade --install substrate oci://ghcr.io/rashadism/substrate-openriti-samples/charts/substrate-dev --version 0.0.0-main-f05ebe6b8 --kube-context k3d-openriti --namespace ate-system --create-namespace --wait --wait-for-jobs --timeout 15m -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/local/substrate-values.yaml
 ```
 
 ### 4. Install the runtime module
 
-The module is on the `substrate-runtime` branch of [rashadism/community-modules](https://github.com/rashadism/community-modules), under `agent-substrate`. Its [README](https://github.com/rashadism/community-modules/blob/substrate-runtime/agent-substrate/README.md) describes the chart and how to declare and call an agent.
+The module is `agent-substrate` on the `substrate-runtime` branch of [rashadism/community-modules](https://github.com/rashadism/community-modules/tree/substrate-runtime/agent-substrate). Its [README](https://github.com/rashadism/community-modules/blob/substrate-runtime/agent-substrate/README.md) describes the chart and how to declare and call an agent. The publish workflow builds its image and chart from that branch.
+
+The module needs a namespace that Agent Substrate lets reach its API, and a Postgres database:
 
 ```bash
-git clone --branch substrate-runtime https://github.com/rashadism/community-modules modules
-```
-
-```bash
-kubectl --context k3d-openriti create namespace openriti-substrate-runtime
-```
-
-```bash
-kubectl --context k3d-openriti label namespace openriti-substrate-runtime ate.dev/api-access=true
-```
-
-```bash
-kubectl --context k3d-openriti apply -n openriti-substrate-runtime -f local/runtime-postgres.yaml
+kubectl --context k3d-openriti apply -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/local/runtime-prerequisites.yaml
 ```
 
 ```bash
@@ -72,11 +55,13 @@ kubectl --context k3d-openriti -n openriti-substrate-runtime rollout status depl
 ```
 
 ```bash
-helm upgrade --install openriti-substrate-runtime modules/agent-substrate/helm --kube-context k3d-openriti --namespace openriti-substrate-runtime --wait -f local/runtime-values.yaml
+helm upgrade --install openriti-substrate-runtime oci://ghcr.io/rashadism/substrate-openriti-samples/charts/openriti-substrate-runtime --version 0.0.0-40eb4c2b --kube-context k3d-openriti --namespace openriti-substrate-runtime --wait -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/local/runtime-values.yaml
 ```
 
+The project type, the component type and the session roles:
+
 ```bash
-kubectl --context k3d-openriti apply -f modules/agent-substrate/platform/
+kubectl --context k3d-openriti apply -f https://raw.githubusercontent.com/rashadism/community-modules/substrate-runtime/agent-substrate/platform/cluster-project-type.yaml -f https://raw.githubusercontent.com/rashadism/community-modules/substrate-runtime/agent-substrate/platform/cluster-component-type.yaml -f https://raw.githubusercontent.com/rashadism/community-modules/substrate-runtime/agent-substrate/platform/authz-roles.yaml
 ```
 
 ### 5. Show agent logs under their component
@@ -84,11 +69,7 @@ kubectl --context k3d-openriti apply -f modules/agent-substrate/platform/
 The same branch has the OpenSearch logs module with the change that files an agent's log lines under its component.
 
 ```bash
-helm dependency build modules/observability-logs-opensearch/helm
-```
-
-```bash
-helm upgrade observability-logs-opensearch modules/observability-logs-opensearch/helm --kube-context k3d-openriti --namespace openriti-observability-plane --reuse-values
+helm upgrade observability-logs-opensearch oci://ghcr.io/rashadism/substrate-openriti-samples/charts/observability-logs-opensearch --version 0.0.0-40eb4c2b --kube-context k3d-openriti --namespace openriti-observability-plane --reuse-values
 ```
 
 Fluent Bit reads its configuration only when it starts:
@@ -100,7 +81,7 @@ kubectl --context k3d-openriti -n openriti-observability-plane rollout restart d
 ## Run the counter
 
 ```bash
-kubectl --context k3d-openriti apply -f samples/project.yaml -f samples/counter.yaml
+kubectl --context k3d-openriti apply -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/samples/project.yaml -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/samples/counter.yaml
 ```
 
 Wait until the agent is ready:
@@ -115,9 +96,11 @@ Print the address of the sample's web page and open it:
 kubectl --context k3d-openriti get releasebinding counter-ui-development -o jsonpath='http://{.status.endpoints[0].externalURLs.http.host}:{.status.endpoints[0].externalURLs.http.port}{"\n"}'
 ```
 
-Each session on the page is a sandbox of its own. The agent is the counter from Agent Substrate's demos, which adds one in memory, on its root filesystem and in its state directory on every call. Count a few times, suspend the session and count again. The agent keeps `memory`, so all three counts carry on. `state.level` in `samples/counter.yaml` sets what a suspend keeps: with `rootfs` the memory count starts again, and with `files` only the state directory count carries on.
+The page is an ordinary component in the same project. It depends on the agent's endpoint and calls it the way any component calls another.
 
-The project, the agent and its sessions' logs are also in the OpenRiti console at <http://openriti.localhost:8080>.
+The agent is the counter from Agent Substrate's demos. Every call adds one to a count in memory, one on its root filesystem and one in its state directory. Each session on the page is its own sandbox. Count a few times, suspend the session and count again. All three counts carry on, because `state.level` in [`samples/counter.yaml`](samples/counter.yaml) is `memory`. With `rootfs` the memory count starts again, and with `files` only the state directory count carries on.
+
+The project, the agent and its sessions' logs are also in the OpenRiti console at <http://openriti.localhost:8080>. Sign in with the login the installer printed. The agent's Logs tab includes gVisor's own lines for each sandbox.
 
 ## Manage sessions as a user
 
@@ -139,7 +122,8 @@ The module's README lists the other calls and the action each one needs.
 |---|---|
 | `samples/project.yaml` | A project of type `with-agents`, with one worker in its development environment |
 | `samples/counter.yaml` | The counter as an agent, and the web page that calls it |
-| `samples/counter-ui` | The web page, published as `ghcr.io/rashadism/substrate-openchoreo-samples/counter-ui` |
+| `samples/counter-ui` | The web page, published as `ghcr.io/rashadism/substrate-openriti-samples/counter-ui` |
+| `local/` | The values and manifests the setup commands read |
 
 ## Remove
 

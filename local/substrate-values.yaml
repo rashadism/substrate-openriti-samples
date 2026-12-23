@@ -1,9 +1,9 @@
-# Values for Agent Substrate's examples/substrate-dev chart on the local k3d cluster.
+# Values for Agent Substrate's substrate-dev chart on the local k3d cluster.
 core:
   # Built from agent-substrate/substrate main at f05ebe6b8. No release carries the chart's images yet.
   image:
     registry: ghcr.io
-    repository: rashadism/substrate
+    repository: rashadism/substrate-openriti-samples
     tag: main-f05ebe6b8
   ateApi:
     authorization:
