@@ -1,0 +1,21 @@
+# Values for Agent Substrate's examples/substrate-dev chart on the local k3d cluster.
+core:
+  # Built from agent-substrate/substrate main at f05ebe6b8. No release carries the chart's images yet.
+  image:
+    registry: ghcr.io
+    repository: rashadism/substrate
+    tag: main-f05ebe6b8
+  ateApi:
+    authorization:
+      bootstrapOwners:
+        - system:serviceaccount:ate-system:ate-client
+        - spiffe://cluster.local/ns/openriti-substrate-runtime/sa/runtime-controller
+  atenetRouter:
+    ingressAllowedSPIFFEIDs:
+      - spiffe://cluster.local/ns/ate-system/sa/atenet-client
+      - spiffe://cluster.local/ns/openriti-substrate-runtime/sa/runtime-api
+      - spiffe://cluster.local/ns/openriti-substrate-runtime/sa/runtime-proxy
+  atelet:
+    extraArgs:
+      # Agent images built by OpenRiti's workflow plane are pulled from its registry as the cluster sees it.
+      - --localhost-registry-replacement=host.k3d.internal:10082

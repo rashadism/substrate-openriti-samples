@@ -1,0 +1,75 @@
+# The counter from Agent Substrate's demos, run as an agent. Its image is unchanged.
+apiVersion: openriti.dev/v1alpha1
+kind: Component
+metadata:
+  name: counter
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: proxy/substrate-agent
+  parameters:
+    readyProbePath: /readyz
+    sleep:
+      trigger: Idle
+      idleAfter: 1m
+    state:
+      level: memory
+      path: /home/counter
+---
+apiVersion: openriti.dev/v1alpha1
+kind: Workload
+metadata:
+  name: counter
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+    componentName: counter
+  endpoints:
+    http:
+      protocol: HTTP
+      port: 80
+  container:
+    image: ghcr.io/rashadism/substrate/counter:pr4149-439b8f003@sha256:9a9ac5cecf879945f07bde0bb1e552bb59f843a871915164f78e54041effd943
+---
+# A web page that starts sessions of the counter and calls them.
+apiVersion: openriti.dev/v1alpha1
+kind: Component
+metadata:
+  name: counter-ui
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: deployment/web-application
+---
+apiVersion: openriti.dev/v1alpha1
+kind: Workload
+metadata:
+  name: counter-ui
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+    componentName: counter-ui
+  endpoints:
+    http:
+      protocol: HTTP
+      port: 8080
+      visibility: [external]
+  dependencies:
+    endpoints:
+      - component: counter
+        name: http
+        visibility: project
+        envBindings:
+          address: COUNTER_URL
+  container:
+    image: ghcr.io/rashadism/substrate-openchoreo-samples/counter-ui:0.2.0

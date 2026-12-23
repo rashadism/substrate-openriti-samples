@@ -1,0 +1,13 @@
+# Values for the openriti-substrate-runtime chart on the local k3d cluster.
+image:
+  repository: ghcr.io/rashadism/agent-substrate-runtime
+  tag: 0.1.0-dev
+postgres:
+  connectionStringSecretRef:
+    name: runtime-postgres
+userApi:
+  openritiApiUrl: http://api.openriti.localhost:8080
+  http:
+    enabled: true
+    hostnames:
+      - substrate.openriti.localhost

@@ -1,31 +1,40 @@
+# A throwaway database for local use: a fixed password, and data that does not survive the pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: runtime-postgres
+stringData:
+  password: runtime
+  connection-string: postgres://runtime:runtime@runtime-postgres.openriti-substrate-runtime.svc:5432/runtime?sslmode=disable
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ateor-postgres
+  name: runtime-postgres
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: ateor-postgres
+      app: runtime-postgres
   template:
     metadata:
       labels:
-        app: ateor-postgres
+        app: runtime-postgres
     spec:
       containers:
         - name: postgres
           image: postgres:17-alpine
           env:
             - name: POSTGRES_USER
-              value: ateor
+              value: runtime
             - name: POSTGRES_DB
-              value: ateor
+              value: runtime
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: ateor-postgres
+                  name: runtime-postgres
                   key: password
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
@@ -33,7 +42,7 @@ spec:
             - containerPort: 5432
           readinessProbe:
             exec:
-              command: [pg_isready, -U, ateor, -d, ateor]
+              command: [pg_isready, -h, 127.0.0.1, -U, runtime, -d, runtime]
             periodSeconds: 5
           resources:
             requests:
@@ -51,9 +60,9 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ateor-postgres
+  name: runtime-postgres
 spec:
   selector:
-    app: ateor-postgres
+    app: runtime-postgres
   ports:
     - port: 5432

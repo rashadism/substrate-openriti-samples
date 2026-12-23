@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counter</title>
+<style>
+  :root {
+    --bg: #f5f6f7; --surface: #fff; --border: #d8dce0; --text: #1b2026; --muted: #5b6570;
+    --accent: #0b6e4f; --on-accent: #fff; --danger: #b3261e; --idle: #6b7480; --moving: #8a5a00;
+    --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-6: 1.5rem;
+    --radius: 6px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a; --surface: #1d2126; --border: #343a41; --text: #e7eaed; --muted: #9aa4ae;
+      --accent: #4fc39b; --on-accent: #0c1512; --danger: #f2877f; --idle: #9aa4ae; --moving: #e0b25c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 0.875rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 64rem; margin: 0 auto; padding: var(--space-6) var(--space-4); display: grid; gap: var(--space-4); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+  h1 { font-size: 1.25rem; margin: 0; }
+  h2 { font-size: 0.75rem; margin: 0; padding: var(--space-2) var(--space-4); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; }
+  button { font: inherit; padding: var(--space-1) var(--space-3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--text); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: var(--space-2) var(--space-3); }
+  button.danger { color: var(--danger); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  td[data-count] { font-size: 1.125rem; }
+  td[data-count].reset { color: var(--moving); font-weight: 600; }
+  .was { color: var(--muted); font-size: 0.75rem; font-weight: 400; text-decoration: line-through; margin-right: var(--space-2); }
+  .id, .log { font-family: var(--mono); font-size: 0.8125rem; }
+  .state { font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--idle); }
+  .state::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; }
+  .state[data-kind="running"] { color: var(--accent); }
+  .state[data-kind="moving"] { color: var(--moving); }
+  .state[data-kind="failed"] { color: var(--danger); }
+  .actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
+  .muted { color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--muted); margin: 0; }
+  .log { list-style: none; margin: 0; padding: var(--space-2) var(--space-4); max-height: 16rem; overflow-y: auto; }
+  .log li { white-space: pre-wrap; display: grid; grid-template-columns: 5rem 5.5rem 1fr; gap: var(--space-3); padding: var(--space-1) 0; }
+  .log .error { color: var(--danger); }
+  .log time { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Counter</h1>
+    <button class="primary" id="new" type="button">New session</button>
+  </header>
+
+  <section aria-label="Sessions">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Session</th>
+          <th scope="col">State</th>
+          <th scope="col" class="num">Memory</th>
+          <th scope="col" class="num">Root filesystem</th>
+          <th scope="col" class="num">State directory</th>
+          <th scope="col" class="num">Last call</th>
+          <th scope="col"><span class="sr">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody id="sessions"></tbody>
+    </table>
+    <p class="empty" id="empty" hidden>No sessions</p>
+  </section>
+
+  <section aria-label="Events">
+    <h2>Events</h2>
+    <ol class="log" id="log" aria-live="polite"></ol>
+    <p class="empty" id="quiet">No events</p>
+  </section>
+</main>
+
+<template id="session">
+  <tr>
+    <td class="id"></td>
+    <td><span class="state"></span></td>
+    <td class="num" data-count="memory">-</td>
+    <td class="num" data-count="rootfs">-</td>
+    <td class="num" data-count="file">-</td>
+    <td class="num muted" data-took>-</td>
+    <td>
+      <div class="actions">
+        <button type="button" data-action="count">Count</button>
+        <button type="button" data-action="suspend">Suspend</button>
+        <button type="button" data-action="wake">Wake</button>
+        <button type="button" data-action="delete" class="danger">Delete</button>
+      </div>
+    </td>
+  </tr>
+</template>
+
+<script>
+const STORE = 'counter-ui.sessions';
+const LABELS = { memory: 'memory', rootfs: 'rootfs', file: 'state' };
+const rows = document.getElementById('sessions');
+const empty = document.getElementById('empty');
+const log = document.getElementById('log');
+const quiet = document.getElementById('quiet');
+const template = document.getElementById('session');
+const cards = new Map();
+
+const stored = () => JSON.parse(localStorage.getItem(STORE) || '[]');
+const store = ids => localStorage.setItem(STORE, JSON.stringify(ids));
+const short = id => id.slice(0, 8);
+
+function event(id, text, isError = false) {
+  const item = document.createElement('li');
+  const time = document.createElement('time');
+  time.textContent = new Date().toLocaleTimeString([], { hour12: false });
+  const who = document.createElement('span');
+  who.textContent = id ? short(id) : '';
+  const what = document.createElement('span');
+  what.textContent = text;
+  what.classList.toggle('error', isError);
+  item.append(time, who, what);
+  log.prepend(item);
+  while (log.children.length > 100) log.lastElementChild.remove();
+  quiet.hidden = true;
+}
+
+async function api(method, path) {
+  const res = await fetch(path, { method });
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+  if (!res.ok) {
+    const error = new Error(body?.error?.message || text.trim() || `${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
+  return body;
+}
+
+function describe(session) {
+  if (session.state !== 'Ready') {
+    return { label: session.state, kind: session.state === 'Failed' || session.state === 'Lost' ? 'failed' : 'moving' };
+  }
+  if (session.actor === 'Running') return { label: 'Running', kind: 'running' };
+  if (session.actor === 'Suspended') return { label: 'Suspended', kind: 'idle' };
+  return { label: session.actor || 'Starting', kind: 'moving' };
+}
+
+function show(card, session) {
+  const { label, kind } = describe(session);
+  if (card.label && card.label !== label) event(session.id, `${card.label} → ${label}`);
+  if (session.actor || session.state !== 'Ready') card.label = label;
+  card.session = session;
+  card.state.textContent = label;
+  card.state.dataset.kind = kind;
+  const ready = session.state === 'Ready';
+  card.buttons.count.disabled = card.busy || !ready;
+  card.buttons.suspend.disabled = card.busy || !ready || session.actor !== 'Running';
+  card.buttons.wake.disabled = card.busy || !ready || session.actor !== 'Suspended';
+  card.buttons.delete.disabled = card.busy;
+}
+
+function showCounts(card, result) {
+  for (const [key, cell] of Object.entries(card.counts)) {
+    const before = card.values?.[key];
+    const reset = before !== undefined && result[key] <= before;
+    cell.classList.toggle('reset', reset);
+    cell.textContent = '';
+    if (reset) {
+      const was = document.createElement('span');
+      was.className = 'was';
+      was.textContent = before;
+      cell.append(was);
+    }
+    cell.append(result[key]);
+  }
+  card.values = result;
+  card.took.textContent = `${result.tookMs} ms`;
+}
+
+function add(session) {
+  const node = template.content.firstElementChild.cloneNode(true);
+  const card = {
+    node, busy: false,
+    state: node.querySelector('.state'),
+    took: node.querySelector('[data-took]'),
+    counts: Object.fromEntries([...node.querySelectorAll('[data-count]')].map(el => [el.dataset.count, el])),
+    buttons: Object.fromEntries([...node.querySelectorAll('[data-action]')].map(el => [el.dataset.action, el])),
+  };
+  const id = node.querySelector('.id');
+  id.textContent = short(session.id);
+  id.title = session.id;
+  for (const [action, button] of Object.entries(card.buttons)) {
+    button.setAttribute('aria-label', `${button.textContent} session ${short(session.id)}`);
+    button.addEventListener('click', () => act(session.id, action));
+  }
+  cards.set(session.id, card);
+  rows.append(node);
+  show(card, session);
+  empty.hidden = true;
+}
+
+function remove(id) {
+  cards.get(id)?.node.remove();
+  cards.delete(id);
+  store(stored().filter(x => x !== id));
+  empty.hidden = cards.size > 0;
+}
+
+async function refresh(id) {
+  const card = cards.get(id);
+  if (!card) return;
+  try {
+    show(card, await api('GET', `/api/sessions/${id}`));
+  } catch (error) {
+    if (error.status === 404) {
+      event(id, 'gone');
+      remove(id);
+    }
+  }
+}
+
+async function act(id, action) {
+  const card = cards.get(id);
+  if (action === 'delete' && !confirm(`Delete session ${short(id)}?`)) return;
+  card.busy = true;
+  show(card, card.session);
+  try {
+    if (action === 'delete') {
+      await api('DELETE', `/api/sessions/${id}`);
+      event(id, 'deleted');
+      remove(id);
+      return;
+    }
+    const result = await api('POST', `/api/sessions/${id}/${action}`);
+    if (action === 'count') {
+      showCounts(card, result);
+      event(id, `count  ${Object.entries(LABELS).map(([key, name]) => `${name} ${result[key]}`).join('  ')}  ${result.tookMs} ms`);
+    }
+  } catch (error) {
+    event(id, `${action} failed: ${error.message}`, true);
+  } finally {
+    card.busy = false;
+    if (cards.has(id)) await refresh(id);
+  }
+}
+
+document.getElementById('new').addEventListener('click', async event_ => {
+  event_.target.disabled = true;
+  try {
+    const session = await api('POST', '/api/sessions');
+    store([...stored(), session.id]);
+    add(session);
+    event(session.id, 'started');
+    refresh(session.id);
+  } catch (error) {
+    event('', `start failed: ${error.message}`, true);
+  } finally {
+    event_.target.disabled = false;
+  }
+});
+
+async function restore() {
+  for (const id of stored()) {
+    try {
+      add(await api('GET', `/api/sessions/${id}`));
+    } catch (error) {
+      if (error.status === 404) store(stored().filter(x => x !== id));
+    }
+  }
+  empty.hidden = cards.size > 0;
+}
+
+restore();
+setInterval(() => {
+  if (document.hidden) return;
+  for (const [id, card] of cards) if (!card.busy) refresh(id);
+}, 3000);
+</script>
+</body>
+</html>

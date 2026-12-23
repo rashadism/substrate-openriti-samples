@@ -1,10 +1,10 @@
-apiVersion: openchoreo.dev/v1alpha1
+apiVersion: openriti.dev/v1alpha1
 kind: Project
 metadata:
   name: agents-demo
   namespace: default
   annotations:
-    openchoreo.dev/display-name: Agents demo
+    openriti.dev/display-name: Agents demo
 spec:
   deploymentPipelineRef:
     name: default
@@ -12,17 +12,18 @@ spec:
     kind: ClusterProjectType
     name: with-agents
 ---
-apiVersion: openchoreo.dev/v1alpha1
+apiVersion: openriti.dev/v1alpha1
 kind: ProjectReleaseBinding
 metadata:
   name: agents-demo-development
   namespace: default
   labels:
-    openchoreo.dev/project: agents-demo
-    openchoreo.dev/environment: development
+    openriti.dev/project: agents-demo
+    openriti.dev/environment: development
 spec:
   owner:
     projectName: agents-demo
   environment: development
   environmentConfigs:
     workerPoolSize: 1
+    workerImage: ghcr.io/rashadism/substrate/ateworker-gvisor:main-f05ebe6b8
