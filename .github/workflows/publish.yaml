@@ -1,0 +1,125 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build and push to GHCR
+        type: choice
+        options: [counter-ui, substrate, runtime-module]
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository }}
+  # GHCR can deny the first push to a package it has just created.
+  RETRY: 'retry() { for i in 1 2 3; do "$@" && return 0; sleep 20; done; return 1; }'
+  # Agent Substrate has no release with its chart yet, so its images and chart are built from this commit of main.
+  SUBSTRATE_REF: f05ebe6b8e76ec367c92e584e4dd261d896fa020
+  SUBSTRATE_TAG: main-f05ebe6b8
+  # The runtime module is on a branch of the fork, so it is built from this commit of it.
+  MODULES_REF: 40eb4c2b4000c8912afb66483b0e7e4845fddbf4
+  MODULES_TAG: 40eb4c2b
+  COUNTER_UI_TAG: 0.2.0
+
+jobs:
+  counter-ui:
+    if: inputs.target == 'counter-ui'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        run: |
+          eval "$RETRY"
+          retry docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "$REGISTRY/counter-ui:$COUNTER_UI_TAG" samples/counter-ui
+
+  substrate:
+    if: inputs.target == 'substrate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: agent-substrate/substrate
+          ref: ${{ env.SUBSTRATE_REF }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v5
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in Helm
+        run: helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin <<< "${{ secrets.GITHUB_TOKEN }}"
+      - name: Build and push the Go images
+        env:
+          KO_DOCKER_REPO: ${{ env.REGISTRY }}
+        run: |
+          eval "$RETRY"
+          retry hack/run-tool.sh ko build --base-import-paths \
+            --platform=linux/amd64,linux/arm64 --sbom=none --tags="$SUBSTRATE_TAG" \
+            ./cmd/ate-bootstrap ./cmd/ate-idp-server ./cmd/ateapi ./cmd/atecontroller ./cmd/atelet ./cmd/atenet \
+            ./cmd/credential-provider/kubernetes-secrets ./cmd/objectstore-plugin ./cmd/ateworker-gvisor ./cmd/podcertcontroller
+      - name: Build and push the Envoy image
+        run: |
+          eval "$RETRY"
+          retry docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "$REGISTRY/envoy-dataplane:$SUBSTRATE_TAG" cmd/dataplane/envoy
+      - name: Package and push the chart
+        run: |
+          helm dependency build examples/substrate-dev
+          helm package examples/substrate-dev --version "0.0.0-$SUBSTRATE_TAG" -d /tmp/charts
+          eval "$RETRY"
+          retry helm push "/tmp/charts/substrate-dev-0.0.0-$SUBSTRATE_TAG.tgz" "oci://$REGISTRY/charts"
+
+  runtime-module:
+    if: inputs.target == 'runtime-module'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rashadism/community-modules
+          ref: ${{ env.MODULES_REF }}
+      - uses: azure/setup-helm@v5
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in Helm
+        run: helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin <<< "${{ secrets.GITHUB_TOKEN }}"
+      - name: Build and push the runtime image
+        run: |
+          eval "$RETRY"
+          retry docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "$REGISTRY/agent-substrate-runtime:$MODULES_TAG" agent-substrate
+      - name: Package and push the runtime chart
+        run: |
+          helm package agent-substrate/helm --version "0.0.0-$MODULES_TAG" --app-version "$MODULES_TAG" -d /tmp/charts
+          eval "$RETRY"
+          retry helm push "/tmp/charts/openriti-substrate-runtime-0.0.0-$MODULES_TAG.tgz" "oci://$REGISTRY/charts"
+      # The logs change is in the chart alone, so the chart keeps the images of the release it is cut from.
+      - name: Package and push the logs chart
+        run: |
+          cd observability-logs-opensearch
+          helm repo add opensearch https://opensearch-project.github.io/helm-charts/
+          helm repo add fluent https://fluent.github.io/helm-charts
+          helm dependency build helm
+          helm package helm --version "0.0.0-$MODULES_TAG" --app-version "$(cat VERSION)" -d /tmp/charts
+          eval "$RETRY"
+          retry helm push "/tmp/charts/observability-logs-opensearch-0.0.0-$MODULES_TAG.tgz" "oci://$REGISTRY/charts"
