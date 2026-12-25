@@ -72,4 +72,4 @@ spec:
         envBindings:
           address: COUNTER_URL
   container:
-    image: ghcr.io/rashadism/substrate-openriti-samples/counter-ui:0.2.0
+    image: ghcr.io/rashadism/substrate-openriti-samples/counter-ui:0.2.1

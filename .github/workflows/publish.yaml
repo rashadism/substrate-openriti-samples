@@ -23,7 +23,7 @@ env:
   # The runtime module is on a branch of the fork, so it is built from this commit of it.
   MODULES_REF: 40eb4c2b4000c8912afb66483b0e7e4845fddbf4
   MODULES_TAG: 40eb4c2b
-  COUNTER_UI_TAG: 0.2.0
+  COUNTER_UI_TAG: 0.2.1
 
 jobs:
   counter-ui:
