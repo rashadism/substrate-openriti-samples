@@ -1,6 +1,6 @@
 # Agent Substrate on OpenRiti: local setup and samples
 
-A local k3d cluster with OpenRiti, [Agent Substrate](https://ate.dev) and the Agent Substrate runtime module, plus a sample agent to run on it.
+A local k3d cluster with OpenRiti, [Agent Substrate](https://ate.dev) and the Agent Substrate runtime module, plus two sample agents to run on it.
 
 ## Prerequisites
 
@@ -102,6 +102,26 @@ The agent is the counter from Agent Substrate's demos. Every call adds one to a 
 
 The project, the agent and its sessions' logs are also in the OpenRiti console at <http://openriti.localhost:8080>. Sign in with the login the installer printed. The agent's Logs tab includes gVisor's own lines for each sandbox.
 
+## Run the echo agent
+
+The echo agent calls `postman-echo.com` with a token that the platform adds on the way out. The agent has only a placeholder. Put a dummy token in the local OpenBao and apply the sample:
+
+```bash
+kubectl --context k3d-openriti -n openbao exec openbao-0 -- bao kv put secret/echo-token value=not-a-real-token
+```
+
+```bash
+kubectl --context k3d-openriti apply -f https://raw.githubusercontent.com/rashadism/substrate-openriti-samples/main/samples/echo.yaml
+```
+
+Print the address of its page and open it:
+
+```bash
+kubectl --context k3d-openriti get releasebinding echo-ui-development -o jsonpath='http://{.status.endpoints[0].externalURLs.http.host}:{.status.endpoints[0].externalURLs.http.port}{"\n"}'
+```
+
+[`samples/echo.yaml`](samples/echo.yaml) allows the agent one outside host, `postman-echo.com`, and says which variable's secret goes on those calls as the `Authorization` header. Call the agent from the page. It shows the placeholder the agent has, the header `postman-echo.com` received, and a failed call to `example.org`, which the agent did not declare.
+
 ## Manage sessions as a user
 
 The runtime's user API is on the data plane's gateway at `substrate.openriti.localhost:19080` and takes an OpenRiti token. This gets one for the local install's default service client and lists the counter's sessions:
@@ -123,6 +143,8 @@ The module's README lists the other calls and the action each one needs.
 | `samples/project.yaml` | A project of type `with-agents`, with one worker in its development environment |
 | `samples/counter.yaml` | The counter as an agent, and the web page that calls it |
 | `samples/counter-ui` | The web page, published as `ghcr.io/rashadism/substrate-openriti-samples/counter-ui` |
+| `samples/echo.yaml` | The echo agent with its secret and its allowed host, and the web page that calls it |
+| `samples/echo` | The agent and its page, published as `ghcr.io/rashadism/substrate-openriti-samples/echo` and `echo-ui` |
 | `local/` | The values and manifests the setup commands read |
 
 ## Remove

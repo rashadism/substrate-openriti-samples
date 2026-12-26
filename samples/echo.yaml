@@ -1,0 +1,100 @@
+# A dummy token read from the local OpenBao. The README has the command that puts it there.
+apiVersion: openriti.dev/v1alpha1
+kind: SecretReference
+metadata:
+  name: echo-token
+  namespace: default
+spec:
+  refreshInterval: 1h
+  template:
+    type: Opaque
+  data:
+    - secretKey: token
+      remoteRef:
+        key: echo-token
+        property: value
+---
+# The agent. It may call postman-echo.com, and the token is added to those calls.
+apiVersion: openriti.dev/v1alpha1
+kind: Component
+metadata:
+  name: echo
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: proxy/substrate-agent
+  parameters:
+    readyProbePath: /readyz
+    sleep:
+      trigger: Idle
+      idleAfter: 1m
+    egress:
+      - host: postman-echo.com
+        credential:
+          env: ECHO_TOKEN
+          header: Authorization
+          prefix: "Bearer "
+---
+apiVersion: openriti.dev/v1alpha1
+kind: Workload
+metadata:
+  name: echo
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+    componentName: echo
+  endpoints:
+    http:
+      protocol: HTTP
+      port: 80
+  container:
+    image: ghcr.io/rashadism/substrate-openriti-samples/echo:0.1.0@sha256:c6d7b8b46540ca5e3f28ce7d3dc75ebe4a37f2f9ea43326b199a8fb1eb5071c9
+    env:
+      - key: ECHO_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: echo-token
+            key: token
+---
+# A web page that calls the agent and shows what it answers.
+apiVersion: openriti.dev/v1alpha1
+kind: Component
+metadata:
+  name: echo-ui
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: deployment/web-application
+---
+apiVersion: openriti.dev/v1alpha1
+kind: Workload
+metadata:
+  name: echo-ui
+  namespace: default
+spec:
+  owner:
+    projectName: agents-demo
+    componentName: echo-ui
+  endpoints:
+    http:
+      protocol: HTTP
+      port: 8080
+      visibility: [external]
+  dependencies:
+    endpoints:
+      - component: echo
+        name: http
+        visibility: project
+        envBindings:
+          address: ECHO_URL
+  container:
+    image: ghcr.io/rashadism/substrate-openriti-samples/echo-ui:0.1.0
